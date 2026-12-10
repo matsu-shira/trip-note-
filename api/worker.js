@@ -14,9 +14,9 @@ const prompt="旅行先 "+JSON.stringify(q)+" の旅行ガイドを日本語で�
 const listed=await fetch(base+"models?pageSize=100",{headers,signal:AbortSignal.timeout(10000)});
 if(!listed.ok)return json({error:"Model list failed",status:listed.status},502);
 const models=(await listed.json()).models||[];
-const available=models.filter(m=>m.supportedGenerationMethods?.includes("generateContent")&&/^models\/gemini-.*flash/i.test(m.name)&&!/(image|audio|tts|live|robot|embedding|preview|experimental|lite)/i.test(m.name)).map(m=>m.name.replace(/^models\//,""));
-const choices=[...new Set([env.GEMINI_MODEL,"gemini-2.5-flash",...available].filter(m=>available.includes(m)))];
-if(!choices.length)return json({error:"No supported stable Flash model",status:404},502);
+const available=models.filter(m=>m.supportedGenerationMethods?.includes("generateContent")&&/hydrogen/i.test(m.name+" "+(m.displayName||""))).map(m=>m.name.replace(/^models\//,""));
+const choices=[...new Set(available)];
+if(!choices.length)return json({error:"Hydrogen model not found",status:404},502);
 let res;
 for(const model of choices.slice(0,3)){
 res=await fetch(base+"models/"+encodeURIComponent(model)+":generateContent",{method:"POST",headers,body:JSON.stringify({contents:[{parts:[{text:prompt}]}],tools:[{google_search:{}}]}),signal:AbortSignal.timeout(45000)});
@@ -26,6 +26,7 @@ if(!res.ok)return json({error:"Gemini request failed",status:res.status},502);
 const d=await res.json();const c=d.candidates?.[0];const raw=(c?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");const start=raw.indexOf("{"),end=raw.lastIndexOf("}");if(start<0||end<start)return json({error:"No JSON"},502);
 const parsed=JSON.parse(raw.slice(start,end+1));if(!Array.isArray(parsed.groups)||parsed.groups.length!==3||!parsed.groups.every(Array.isArray))return json({error:"Invalid groups"},502);
 const seen=new Set();const groups=parsed.groups.map(a=>a.filter(x=>x&&typeof x.n==="string"&&x.n.trim()&&!seen.has(x.n.trim())&&seen.add(x.n.trim())).slice(0,6).map(x=>Object.fromEntries(["n","desc","loc","hours","price","source","photoTopic"].map(k=>[k,String(x[k]||"").slice(0,500)]))));
+if(!groups.every(g=>g.length===6))return json({error:"Incomplete guide",status:422},502);
 return json({groups,grounded:!!c?.groundingMetadata?.groundingChunks?.length});
 }catch(e){return json({error:"Search failed"},502)}
 }};
